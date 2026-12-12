@@ -854,6 +854,12 @@
     "contact": "Fragen oder Datenanfragen: contact@synapticfour.com",
     "license_mit": "MIT-Lizenz — siehe Repository."
   },
+  "localeReviewBanner": {
+    "title": "Entwurfsfassung — muttersprachliche Prüfung ausstehend",
+    "body": "Diese Sprachfassung ist ein maschinell unterstützter Entwurf. Formulierung, ethischer Ton und Rechtstext können sich nach der Prüfung ändern. Ohne Freigabe nicht für klinische oder folgenreiche Entscheidungen verwenden.",
+    "checklistLink": "Prüfliste für Reviewer",
+    "dismiss": "Für diese Sitzung ausblenden"
+  },
   "restore": {
     "page_title": "Gespeicherte Antworten öffnen",
     "page_body": "Fügen Sie den Wiederherstellungslink oder den Code ein. Der Code wird nur gesendet, um Ihre eigenen Antworten zu öffnen.",
