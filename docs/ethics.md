@@ -329,7 +329,7 @@ These items map the principles above to routes and storage in this repository:
 
 - No individual results in publications
 - Aggregated data only
-- Participant pseudonymity guaranteed (no direct personal identifiers in the assessment flow)
+- The assessment flow does not ask for a direct personal identifier. That does not guarantee that a host, a log, or a browser cannot identify someone.
 - Right to review publications
 
 ## Monitoring and Oversight
