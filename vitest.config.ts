@@ -9,7 +9,6 @@ export default defineConfig({
     setupFiles: ['./src/test/vitest-setup.ts'],
     coverage: {
       provider: 'v8',
-      all: false,
       reporter: ['text', 'html', 'lcov'],
       exclude: [
         '.next/**',
