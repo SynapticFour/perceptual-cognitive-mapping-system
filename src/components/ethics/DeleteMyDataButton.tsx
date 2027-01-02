@@ -4,7 +4,11 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { appendEthicsAuditEvent } from "@/lib/ethics-audit";
-import { RESTORE_BOUND_STORAGE_KEY, RESTORE_SECRET_STORAGE_KEY } from "@/lib/restore-secret";
+import {
+  RESTORE_BOUND_STORAGE_KEY,
+  RESTORE_OWNER_STORAGE_KEY,
+  RESTORE_SECRET_STORAGE_KEY,
+} from "@/lib/restore-secret";
 import { clearAllOfflineSessions } from "@/lib/offline-storage";
 
 const PIPELINE_KEY = "pcms-pipeline-result";
@@ -25,6 +29,7 @@ function clearLocalParticipantData() {
     "pcms-consent-record",
     RESTORE_SECRET_STORAGE_KEY,
     RESTORE_BOUND_STORAGE_KEY,
+    RESTORE_OWNER_STORAGE_KEY,
   ];
   for (const k of keys) {
     try {

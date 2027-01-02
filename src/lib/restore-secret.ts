@@ -45,12 +45,24 @@ function hexEncode(bytes: Uint8Array): string {
 }
 
 export const RESTORE_SECRET_STORAGE_KEY = "pcms-restore-secret-v1";
+/** Session that is stored on the server with the secret above. */
 export const RESTORE_BOUND_STORAGE_KEY = "pcms-restore-bound-v1";
+/** Session the secret above was made for, stored or not. */
+export const RESTORE_OWNER_STORAGE_KEY = "pcms-restore-owner-v1";
 
-export function getOrCreateRestoreSecret(): string {
+/**
+ * One secret opens one session. A second assessment in this browser, maybe by another
+ * person, gets a secret of its own, so the first link never opens it.
+ */
+export function restoreSecretForSession(sessionId: string): string {
   const existing = localStorage.getItem(RESTORE_SECRET_STORAGE_KEY);
-  if (existing && existing.length >= 22) return existing;
-  const secret = generateRestoreSecret();
+  const owner =
+    localStorage.getItem(RESTORE_OWNER_STORAGE_KEY) ??
+    localStorage.getItem(RESTORE_BOUND_STORAGE_KEY);
+  const reusable = existing && existing.length >= 22 && (!owner || owner === sessionId);
+  const secret = reusable ? existing : generateRestoreSecret();
+  if (!reusable) localStorage.removeItem(RESTORE_BOUND_STORAGE_KEY);
   localStorage.setItem(RESTORE_SECRET_STORAGE_KEY, secret);
+  localStorage.setItem(RESTORE_OWNER_STORAGE_KEY, sessionId);
   return secret;
 }

@@ -1,4 +1,5 @@
 # API Documentation
+
 ## Perceptual & Cognitive Mapping System
 
 This document lists currently implemented API routes under `src/app/api/**/route.ts`.
@@ -30,8 +31,16 @@ http://localhost:3000/api
 
 ### Session deletion and ethics
 
+- `POST /api/session/save`
+  - Saves answers after opt-in. Body: the restore secret, the session, its answers and, at the end, the result.
+  - The first call creates the session with the hash of the secret. Later calls need the same secret; another one answers 409.
+  - Needs `SUPABASE_SERVICE_ROLE_KEY`. The browser does not write to the database itself.
+
+- `POST /api/session/restore`
+  - Returns the one session that belongs to the restore secret.
+
 - `POST /api/delete-session`
-  - Deletes pseudonymous session data for the provided session id.
+  - Deletes the session that belongs to the restore secret, with every row of it.
 
 - `POST /api/ethics-audit`
   - Appends ethics audit events.

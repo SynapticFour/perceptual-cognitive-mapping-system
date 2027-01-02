@@ -170,6 +170,12 @@ export const restoreApiLimiter = new RateLimiter({
   maxRequests: 30,
 });
 
+/** One request per answer. Wide enough for a group behind one address. */
+export const sessionSaveLimiter = new RateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 600,
+});
+
 export const exportApiLimiter = new RateLimiter({
   windowMs: 60 * 60 * 1000, // 1 hour
   maxRequests: 10, // 10 requests per hour

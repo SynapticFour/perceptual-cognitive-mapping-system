@@ -3,22 +3,22 @@
  * Does not import Supabase — see `offline-supabase-sync.ts`.
  */
 
-import type { AssessmentQuestion, LikertResponse, QuestionResponse } from '@/data/questions';
-import type { ResearchAssessmentData } from '@/lib/data-collection';
-import { buildFullSessionExportV1 } from '@/lib/research-session-bundle';
-import type { StoredPipelineSession } from '@/types/pipeline-session';
+import type { AssessmentQuestion, LikertResponse, QuestionResponse } from "@/data/questions";
+import type { ResearchAssessmentData } from "@/lib/data-collection";
+import { buildFullSessionExportV1 } from "@/lib/research-session-bundle";
+import type { StoredPipelineSession } from "@/types/pipeline-session";
 
-const DB_NAME = 'PCMSOffline';
+const DB_NAME = "PCMSOffline";
 const DB_VERSION = 2;
-const STORE_BANKS = 'questionBanks';
-const STORE_SESSIONS = 'offlineSessions';
+const STORE_BANKS = "questionBanks";
+const STORE_SESSIONS = "offlineSessions";
 /** ATLAS self-nomination selections per PCMS session (ADR-003; not scored). */
-const STORE_ATLAS_SELF_NOMINATION = 'atlasSelfNomination' as const;
+const STORE_ATLAS_SELF_NOMINATION = "atlasSelfNomination" as const;
 
-export const OFFLINE_QUEUE_CHANGED_EVENT = 'pcms-offline-queue-changed';
+export const OFFLINE_QUEUE_CHANGED_EVENT = "pcms-offline-queue-changed";
 
 export function notifyOfflineQueueChanged(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(OFFLINE_QUEUE_CHANGED_EVENT));
 }
 
@@ -43,13 +43,15 @@ export interface OfflineSession {
   profile: StoredPipelineSession | null;
   timestamp: string;
   synced: boolean;
-  completionStatus?: 'confidence_met' | 'max_questions' | 'user_exit' | 'diminishing_returns';
-  culturalContext?: 'western' | 'ghana' | 'universal';
+  completionStatus?: "confidence_met" | "max_questions" | "user_exit" | "diminishing_returns";
+  culturalContext?: "western" | "ghana" | "universal";
   /** For `sessions` / `profiles` rows when syncing. */
   consentTimestamp?: string;
   /** Full row for `research_assessments` when completed. */
   research?: ResearchAssessmentData;
   completionTimeSeconds?: number;
+  /** Restore secret of this session; the browser may have moved on to another one. */
+  restoreSecret?: string;
 }
 
 export interface SyncResult {
@@ -60,22 +62,22 @@ export interface SyncResult {
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB unavailable'));
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB unavailable"));
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));
+    req.onerror = () => reject(req.error ?? new Error("IndexedDB open failed"));
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_BANKS)) {
-        db.createObjectStore(STORE_BANKS, { keyPath: 'key' });
+        db.createObjectStore(STORE_BANKS, { keyPath: "key" });
       }
       if (!db.objectStoreNames.contains(STORE_SESSIONS)) {
-        db.createObjectStore(STORE_SESSIONS, { keyPath: 'sessionId' });
+        db.createObjectStore(STORE_SESSIONS, { keyPath: "sessionId" });
       }
       if (!db.objectStoreNames.contains(STORE_ATLAS_SELF_NOMINATION)) {
-        db.createObjectStore(STORE_ATLAS_SELF_NOMINATION, { keyPath: 'sessionId' });
+        db.createObjectStore(STORE_ATLAS_SELF_NOMINATION, { keyPath: "sessionId" });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -86,26 +88,40 @@ function bankKey(locale: string, type: string): string {
   return `${locale}|${type}`;
 }
 
-export async function putQuestionBankCache(locale: string, type: string, questions: AssessmentQuestion[]): Promise<void> {
+export async function putQuestionBankCache(
+  locale: string,
+  type: string,
+  questions: AssessmentQuestion[],
+): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_BANKS, 'readwrite');
+    const tx = db.transaction(STORE_BANKS, "readwrite");
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-    tx.objectStore(STORE_BANKS).put({ key: bankKey(locale, type), questions, updatedAt: new Date().toISOString() });
+    tx.objectStore(STORE_BANKS).put({
+      key: bankKey(locale, type),
+      questions,
+      updatedAt: new Date().toISOString(),
+    });
   });
   db.close();
 }
 
-export async function getQuestionBankCache(locale: string, type: string): Promise<AssessmentQuestion[] | null> {
+export async function getQuestionBankCache(
+  locale: string,
+  type: string,
+): Promise<AssessmentQuestion[] | null> {
   try {
     const db = await openDb();
-    const row = await new Promise<{ questions: AssessmentQuestion[] } | undefined>((resolve, reject) => {
-      const tx = db.transaction(STORE_BANKS, 'readonly');
-      const req = tx.objectStore(STORE_BANKS).get(bankKey(locale, type));
-      req.onsuccess = () => resolve(req.result as { questions: AssessmentQuestion[] } | undefined);
-      req.onerror = () => reject(req.error);
-    });
+    const row = await new Promise<{ questions: AssessmentQuestion[] } | undefined>(
+      (resolve, reject) => {
+        const tx = db.transaction(STORE_BANKS, "readonly");
+        const req = tx.objectStore(STORE_BANKS).get(bankKey(locale, type));
+        req.onsuccess = () =>
+          resolve(req.result as { questions: AssessmentQuestion[] } | undefined);
+        req.onerror = () => reject(req.error);
+      },
+    );
     db.close();
     return row?.questions ?? null;
   } catch {
@@ -116,7 +132,7 @@ export async function getQuestionBankCache(locale: string, type: string): Promis
 async function getSessionRow(sessionId: string): Promise<OfflineSession | undefined> {
   const db = await openDb();
   const row = await new Promise<OfflineSession | undefined>((resolve, reject) => {
-    const tx = db.transaction(STORE_SESSIONS, 'readonly');
+    const tx = db.transaction(STORE_SESSIONS, "readonly");
     const req = tx.objectStore(STORE_SESSIONS).get(sessionId);
     req.onsuccess = () => resolve(req.result as OfflineSession | undefined);
     req.onerror = () => reject(req.error);
@@ -128,7 +144,7 @@ async function getSessionRow(sessionId: string): Promise<OfflineSession | undefi
 export async function saveSessionOffline(session: OfflineSession): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_SESSIONS, 'readwrite');
+    const tx = db.transaction(STORE_SESSIONS, "readwrite");
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.objectStore(STORE_SESSIONS).put({ ...session, synced: session.synced });
@@ -139,7 +155,7 @@ export async function saveSessionOffline(session: OfflineSession): Promise<void>
 export async function appendOfflineResponseRow(
   sessionId: string,
   row: OfflineResponseRow,
-  partial?: Pick<OfflineSession, 'culturalContext'>
+  partial?: Pick<OfflineSession, "culturalContext">,
 ): Promise<void> {
   const existing = (await getSessionRow(sessionId)) ?? {
     sessionId,
@@ -163,11 +179,12 @@ export async function attachOfflineCompletion(
     profile: StoredPipelineSession;
     research: ResearchAssessmentData;
     completionTimeSeconds: number;
-    completionStatus: 'confidence_met' | 'max_questions' | 'user_exit' | 'diminishing_returns';
+    completionStatus: "confidence_met" | "max_questions" | "user_exit" | "diminishing_returns";
     consentTimestamp: string;
     /** When no per-answer IDB rows exist (e.g. failed only at finalize), pass replay rows for Supabase. */
     responseRows?: OfflineResponseRow[];
-  }
+    restoreSecret?: string;
+  },
 ): Promise<void> {
   const existing = (await getSessionRow(sessionId)) ?? {
     sessionId,
@@ -184,6 +201,7 @@ export async function attachOfflineCompletion(
   existing.completionTimeSeconds = payload.completionTimeSeconds;
   existing.completionStatus = payload.completionStatus;
   existing.consentTimestamp = payload.consentTimestamp;
+  if (payload.restoreSecret) existing.restoreSecret = payload.restoreSecret;
   existing.timestamp = new Date().toISOString();
   existing.synced = false;
   await saveSessionOffline(existing);
@@ -193,7 +211,7 @@ export async function getPendingSessions(): Promise<OfflineSession[]> {
   try {
     const db = await openDb();
     const all = await new Promise<OfflineSession[]>((resolve, reject) => {
-      const tx = db.transaction(STORE_SESSIONS, 'readonly');
+      const tx = db.transaction(STORE_SESSIONS, "readonly");
       const req = tx.objectStore(STORE_SESSIONS).getAll();
       req.onsuccess = () => resolve((req.result as OfflineSession[]) ?? []);
       req.onerror = () => reject(req.error);
@@ -212,7 +230,7 @@ export async function clearPendingOfflineSessions(): Promise<number> {
     if (pending.length === 0) return 0;
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_SESSIONS, 'readwrite');
+      const tx = db.transaction(STORE_SESSIONS, "readwrite");
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       const store = tx.objectStore(STORE_SESSIONS);
@@ -233,7 +251,7 @@ export async function clearAllOfflineSessions(): Promise<void> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_SESSIONS, 'readwrite');
+      const tx = db.transaction(STORE_SESSIONS, "readwrite");
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.objectStore(STORE_SESSIONS).clear();
@@ -249,7 +267,7 @@ export async function removeOfflineSession(sessionId: string): Promise<void> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_SESSIONS, 'readwrite');
+      const tx = db.transaction(STORE_SESSIONS, "readwrite");
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.objectStore(STORE_SESSIONS).delete(sessionId);
@@ -271,7 +289,9 @@ export async function markSessionSynced(sessionId: string): Promise<void> {
 /** Map in-memory history to rows (weights from current question — caller supplies rows). */
 export function questionResponsesToOfflineRows(
   history: QuestionResponse[],
-  resolveMeta: (questionId: string) => { category: string; dimensionWeights: Record<string, number> } | null
+  resolveMeta: (
+    questionId: string,
+  ) => { category: string; dimensionWeights: Record<string, number> } | null,
 ): OfflineResponseRow[] {
   const out: OfflineResponseRow[] = [];
   for (const q of history) {
@@ -290,7 +310,9 @@ export function questionResponsesToOfflineRows(
 }
 
 /** Rebuild in-memory history from IndexedDB rows (for JSON export). */
-export function offlineResponseRowsToQuestionResponses(rows: OfflineResponseRow[]): QuestionResponse[] {
+export function offlineResponseRowsToQuestionResponses(
+  rows: OfflineResponseRow[],
+): QuestionResponse[] {
   return rows.map((r) => ({
     questionId: r.questionId,
     response: r.response as LikertResponse,
@@ -303,16 +325,23 @@ export function offlineResponseRowsToQuestionResponses(rows: OfflineResponseRow[
 export function buildOfflinePendingFullSessionJson(session: OfflineSession): string | null {
   if (!session.profile) return null;
   const history = offlineResponseRowsToQuestionResponses(session.responses);
-  return JSON.stringify(buildFullSessionExportV1(session.profile, history, session.timestamp), null, 2);
+  return JSON.stringify(
+    buildFullSessionExportV1(session.profile, history, session.timestamp),
+    null,
+    2,
+  );
 }
 
-export function downloadOfflineSessionFullExport(session: OfflineSession, filename?: string): boolean {
-  if (typeof document === 'undefined') return false;
+export function downloadOfflineSessionFullExport(
+  session: OfflineSession,
+  filename?: string,
+): boolean {
+  if (typeof document === "undefined") return false;
   const raw = buildOfflinePendingFullSessionJson(session);
   if (!raw) return false;
-  const blob = new Blob([raw], { type: 'application/json' });
+  const blob = new Blob([raw], { type: "application/json" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
+  const a = document.createElement("a");
   a.href = url;
   a.download = filename ?? `pcms-full-session-${session.sessionId}.json`;
   a.click();
@@ -342,7 +371,7 @@ export type AtlasSelfNominationRow = {
 export async function putAtlasSelfNominationRow(row: AtlasSelfNominationRow): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_ATLAS_SELF_NOMINATION, 'readwrite');
+    const tx = db.transaction(STORE_ATLAS_SELF_NOMINATION, "readwrite");
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.objectStore(STORE_ATLAS_SELF_NOMINATION).put(row);
@@ -350,11 +379,13 @@ export async function putAtlasSelfNominationRow(row: AtlasSelfNominationRow): Pr
   db.close();
 }
 
-export async function getAtlasSelfNominationRow(sessionId: string): Promise<AtlasSelfNominationRow | null> {
+export async function getAtlasSelfNominationRow(
+  sessionId: string,
+): Promise<AtlasSelfNominationRow | null> {
   try {
     const db = await openDb();
     const row = await new Promise<AtlasSelfNominationRow | undefined>((resolve, reject) => {
-      const tx = db.transaction(STORE_ATLAS_SELF_NOMINATION, 'readonly');
+      const tx = db.transaction(STORE_ATLAS_SELF_NOMINATION, "readonly");
       tx.onerror = () => reject(tx.error);
       const req = tx.objectStore(STORE_ATLAS_SELF_NOMINATION).get(sessionId);
       req.onsuccess = () => resolve(req.result as AtlasSelfNominationRow | undefined);

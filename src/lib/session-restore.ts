@@ -1,11 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import {
-  DUMMY_RESTORE_HASH,
-  hashRestoreSecret,
-  isRestoreSecretHash,
-  timingSafeEqualHex,
-} from "@/lib/restore-secret";
+import { DUMMY_RESTORE_HASH, hashRestoreSecret, timingSafeEqualHex } from "@/lib/restore-secret";
 import { deleteRemoteSessionData } from "@/lib/session-deletion";
 
 export type SessionRestoreAdmin = SupabaseClient<Database>;
@@ -83,30 +78,4 @@ export async function deleteSessionBySecret(
   const outcome = await deleteRemoteSessionData(sessionId);
   if (outcome.status !== "deleted") return { status: "rejected" };
   return { status: "deleted", sessionId };
-}
-
-export async function bindRestoreSecretHash(
-  admin: SessionRestoreAdmin,
-  sessionId: string,
-  restoreSecretHash: string,
-): Promise<"bound" | "exists" | "missing" | "conflict" | "invalid"> {
-  if (!isRestoreSecretHash(restoreSecretHash)) return "invalid";
-  const { data, error } = await admin
-    .from("sessions")
-    .select("id, restore_secret_hash, data_retention_until")
-    .eq("id", sessionId)
-    .maybeSingle();
-  if (error || !data) return "missing";
-  if (data.restore_secret_hash) {
-    if (!timingSafeEqualHex(data.restore_secret_hash, restoreSecretHash)) return "conflict";
-    return "exists";
-  }
-  const until =
-    data.data_retention_until ?? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
-  const { error: updateError } = await admin
-    .from("sessions")
-    .update({ restore_secret_hash: restoreSecretHash, data_retention_until: until })
-    .eq("id", sessionId);
-  if (updateError) return "invalid";
-  return "bound";
 }

@@ -1,10 +1,5 @@
-import {
-  getSupabaseClient,
-  DatabaseProfile,
-  DatabaseQuestionResponse,
-  DatabaseSession,
-  generateSessionId,
-} from "./supabase";
+import { isUuidString } from "@/lib/atlas-self-nomination-persist";
+import { generateSessionId } from "./supabase";
 import { assessmentDimensionWeightsToDbJson } from "./supabase-mappers";
 import { QuestionResponse } from "@/data/questions";
 import { validateAssessmentVersion, AssessmentTracker } from "./assessment-versioning";
@@ -12,14 +7,15 @@ import type { StoredPipelineSession } from "@/types/pipeline-session";
 import type { Json } from "@/types/database.types";
 import { readAssessmentContextFromStorage } from "@/types/assessment-context";
 import {
+  type OfflineResponseRow,
   appendOfflineResponseRow,
   attachOfflineCompletion,
   questionResponsesToOfflineRows,
 } from "@/lib/offline-storage";
 import { getQuestionBankSync } from "@/data/question-bank-state";
 import { extractCloudErrorDetails, recordCloudSyncAttempt } from "@/lib/cloud-sync-telemetry";
-import { toPipelineSessionRow } from "@/lib/pipeline-session-db";
-import { bindRestoreSecretForSession } from "@/lib/bind-restore-client";
+import { restoreSecretForSession } from "@/lib/restore-secret";
+import { postSessionSave } from "@/lib/session-save-client";
 import { isCloudResearchStorageEnabled } from "@/lib/research-cloud-consent";
 
 function logSupabaseFailure(context: string, err: unknown): void {
@@ -64,67 +60,19 @@ export class DataCollectionService {
     this.initializeSession();
   }
 
-  private async initializeSession() {
+  private initializeSession() {
     // Check for existing session
     const existingSessionId = localStorage.getItem("pcms-session-id");
-    if (existingSessionId) {
+    // A paper import leaves an id that is no UUID; the database takes only UUIDs.
+    if (existingSessionId && isUuidString(existingSessionId)) {
       this.sessionId = existingSessionId;
     } else {
       this.sessionId = generateSessionId();
       localStorage.setItem("pcms-session-id", this.sessionId);
     }
 
+    // The server creates the session with the first saved answer.
     this.startTime = new Date();
-    try {
-      await this.createOrUpdateSession();
-    } catch (err) {
-      logSupabaseFailure("initializeSession", err);
-    }
-  }
-
-  private async createOrUpdateSession() {
-    if (!this.sessionId) return;
-
-    const consentTimestamp = localStorage.getItem("pcms-consent-timestamp");
-    if (!consentTimestamp) return;
-
-    const culturalContext = readAssessmentContextFromStorage()?.culturalContext ?? "universal";
-    const sessionData: Partial<DatabaseSession> = {
-      id: this.sessionId,
-      consent_timestamp: consentTimestamp,
-      cultural_context: culturalContext,
-      completion_status: "in_progress",
-    };
-
-    if (!isCloudResearchStorageEnabled()) {
-      if (process.env.NODE_ENV === "development") {
-        console.warn(
-          "[PCMS data-collection] Cloud storage not enabled by consent/environment, skipping session creation",
-        );
-      }
-      return;
-    }
-
-    const client = getSupabaseClient();
-    if (!client) return;
-
-    try {
-      const { error } = await client
-        .from("sessions")
-        .upsert(sessionData, { onConflict: "id" })
-        .select();
-
-      if (error) {
-        logSupabaseFailure("createOrUpdateSession/upsert", error);
-        recordCloudSyncAttempt("session_upsert", false, extractCloudErrorDetails(error));
-      } else {
-        recordCloudSyncAttempt("session_upsert", true);
-        await bindRestoreSecretForSession(this.sessionId);
-      }
-    } catch (err) {
-      logSupabaseFailure("createOrUpdateSession", err);
-      recordCloudSyncAttempt("session_upsert", false, extractCloudErrorDetails(err));
-    }
   }
 
   async recordQuestionResponse(
@@ -149,86 +97,45 @@ export class DataCollectionService {
       responseTime: response.responseTimeMs,
     });
 
-    // Same gate as createOrUpdateSession and saveResearchData: no cloud write unless
+    // Same gate as saveFinalPipeline: no cloud write unless
     // the environment is configured and the participant set the opt-in flag. Default is off.
     if (!isCloudResearchStorageEnabled()) {
       return;
     }
 
-    const client = getSupabaseClient();
     const offlineNow = typeof navigator !== "undefined" && navigator.onLine === false;
     const culturalContext = readAssessmentContextFromStorage()?.culturalContext ?? "universal";
-
-    if (!client) {
-      if (process.env.NODE_ENV === "development") {
-        console.warn("[PCMS data-collection] Supabase not configured, skipping database recording");
-      }
-      return;
-    }
-
-    const responseData: Omit<DatabaseQuestionResponse, "id" | "created_at"> = {
-      session_id: this.sessionId,
-      question_id: response.questionId,
+    const row: OfflineResponseRow = {
+      questionId: response.questionId,
       response: response.response,
-      response_time_ms: response.responseTimeMs,
-      question_category: questionCategory,
-      dimension_weights: assessmentDimensionWeightsToDbJson(dimensionWeights),
+      responseTimeMs: response.responseTimeMs,
+      timestamp: response.timestamp.toISOString(),
+      questionCategory,
+      dimensionWeights: assessmentDimensionWeightsToDbJson(dimensionWeights),
     };
 
     if (offlineNow) {
-      await appendOfflineResponseRow(
-        this.sessionId,
-        {
-          questionId: response.questionId,
-          response: response.response,
-          responseTimeMs: response.responseTimeMs,
-          timestamp: response.timestamp.toISOString(),
-          questionCategory,
-          dimensionWeights,
-        },
-        { culturalContext },
-      );
+      await appendOfflineResponseRow(this.sessionId, row, { culturalContext });
       recordCloudSyncAttempt("question_response_offline", false);
       return;
     }
 
+    const sessionId = this.sessionId;
     try {
-      const { error } = await client.from("question_responses").insert(responseData);
-
-      if (error) {
-        logSupabaseFailure("recordQuestionResponse/insert", error);
-        recordCloudSyncAttempt("question_response", false, extractCloudErrorDetails(error));
-        await appendOfflineResponseRow(
-          this.sessionId,
-          {
-            questionId: response.questionId,
-            response: response.response,
-            responseTimeMs: response.responseTimeMs,
-            timestamp: response.timestamp.toISOString(),
-            questionCategory,
-            dimensionWeights,
-          },
-          { culturalContext },
-        );
-      } else {
-        recordCloudSyncAttempt("question_response", true);
-      }
+      await postSessionSave({
+        session: {
+          id: sessionId,
+          consentTimestamp: localStorage.getItem("pcms-consent-timestamp") ?? "",
+          culturalContext,
+        },
+        responses: [row],
+      });
+      recordCloudSyncAttempt("question_response", true);
     } catch (err) {
       logSupabaseFailure("recordQuestionResponse", err);
       recordCloudSyncAttempt("question_response", false, extractCloudErrorDetails(err));
       try {
-        await appendOfflineResponseRow(
-          this.sessionId,
-          {
-            questionId: response.questionId,
-            response: response.response,
-            responseTimeMs: response.responseTimeMs,
-            timestamp: response.timestamp.toISOString(),
-            questionCategory,
-            dimensionWeights,
-          },
-          { culturalContext },
-        );
+        await appendOfflineResponseRow(sessionId, row, { culturalContext });
       } catch (queueErr) {
         logSupabaseFailure("recordQuestionResponse/offline_queue", queueErr);
       }
@@ -279,121 +186,62 @@ export class DataCollectionService {
     const consentTs = localStorage.getItem("pcms-consent-timestamp") || "";
     const online = typeof navigator === "undefined" || navigator.onLine;
 
-    let remoteOk = true;
+    let remoteOk = false;
 
-    // Only attempt database operations if Supabase is configured
     if (isCloudResearchStorageEnabled()) {
-      if (!online) {
-        remoteOk = false;
-      } else {
-        const researchOk = await this.saveResearchData(researchData);
-        remoteOk = researchOk;
-
-        const completionTimeSeconds = Math.round(durationMs / 1000);
-        const profileData: Omit<DatabaseProfile, "id" | "created_at"> = {
-          session_id: this.sessionId,
-          cognitive_vector: stored as unknown as Json,
-          confidence_vector: {
-            interpretationConfidence: stored.publicProfile.confidence,
-            embeddingConfidence: stored.embedding.confidence,
-            highlights: stored.featureHighlights,
-          } as unknown as Json,
-          response_count: stored.responseCount,
-          completion_time_seconds: completionTimeSeconds,
-          cultural_context: culturalContext,
-          consent_timestamp: consentTs,
-        };
-
-        const client = getSupabaseClient();
-        if (!client) {
-          if (process.env.NODE_ENV === "development") {
-            console.warn(
-              "[PCMS data-collection] Supabase not configured, skipping profile database save",
-            );
-          }
-          remoteOk = false;
-        } else if (remoteOk) {
-          try {
-            const { error: profileError } = await client.from("profiles").insert(profileData);
-            if (profileError) {
-              logSupabaseFailure("saveFinalPipeline/profiles.insert", profileError);
-              remoteOk = false;
+      const completionTimeSeconds = Math.round(durationMs / 1000);
+      // All answers again: one that failed to save on its own is in here too.
+      let bank: ReturnType<typeof getQuestionBankSync> = [];
+      try {
+        bank = getQuestionBankSync();
+      } catch (err) {
+        logSupabaseFailure("saveFinalPipeline/question_bank", err);
+      }
+      const byId = new Map(bank.map((q) => [q.id, q]));
+      const responseRows = questionResponsesToOfflineRows(questionHistory, (id) => {
+        const q = byId.get(id);
+        return q
+          ? {
+              category: q.category || "general",
+              dimensionWeights: q.dimensionWeights as Record<string, number>,
             }
-          } catch (err) {
-            logSupabaseFailure("saveFinalPipeline/profiles.insert", err);
-            remoteOk = false;
-          }
+          : null;
+      });
 
-          if (remoteOk) {
-            try {
-              const pipelineRow = toPipelineSessionRow(
-                this.sessionId,
-                this.assessmentVersion,
-                stored,
-              );
-              const { error: pipelineError } = await client
-                .from("pipeline_sessions")
-                .upsert(pipelineRow, { onConflict: "session_id" });
-              if (pipelineError) {
-                logSupabaseFailure("saveFinalPipeline/pipeline_sessions.upsert", pipelineError);
-                remoteOk = false;
-              }
-            } catch (err) {
-              logSupabaseFailure("saveFinalPipeline/pipeline_sessions.upsert", err);
-              remoteOk = false;
-            }
-          }
-        }
-
-        if (remoteOk) {
-          const sessionClient = getSupabaseClient();
-          if (sessionClient) {
-            try {
-              const { error: sessionError } = await sessionClient
-                .from("sessions")
-                .update({
-                  completed_at: new Date().toISOString(),
-                  completion_status: completionForRemote,
-                  assessment_version: this.assessmentVersion,
-                  question_path: this.questionPath,
-                  duration_ms: durationMs,
-                })
-                .eq("id", this.sessionId);
-
-              if (sessionError) {
-                logSupabaseFailure("saveFinalPipeline/sessions.update", sessionError);
-                remoteOk = false;
-              } else {
-                await bindRestoreSecretForSession(this.sessionId);
-              }
-            } catch (err) {
-              logSupabaseFailure("saveFinalPipeline/sessions.update", err);
-              remoteOk = false;
-            }
-          }
+      if (online) {
+        try {
+          await postSessionSave({
+            session: { id: this.sessionId, consentTimestamp: consentTs, culturalContext },
+            responses: responseRows,
+            completion: {
+              profile: stored,
+              completionTimeSeconds,
+              research: {
+                assessment_version: researchData.assessment_version,
+                timestamp: researchData.timestamp,
+                duration_ms: researchData.duration_ms,
+                question_path: researchData.question_path,
+                responses: researchData.responses,
+                completion_status: researchData.completion_status,
+              },
+            },
+          });
+          remoteOk = true;
+        } catch (err) {
+          logSupabaseFailure("saveFinalPipeline", err);
         }
       }
 
       if (!remoteOk) {
         try {
-          const bank = getQuestionBankSync();
-          const byId = new Map(bank.map((q) => [q.id, q]));
-          const responseRows = questionResponsesToOfflineRows(questionHistory, (id) => {
-            const q = byId.get(id);
-            return q
-              ? {
-                  category: q.category || "general",
-                  dimensionWeights: q.dimensionWeights as Record<string, number>,
-                }
-              : null;
-          });
           await attachOfflineCompletion(this.sessionId, {
             profile: stored,
             research: researchData,
-            completionTimeSeconds: Math.round(durationMs / 1000),
+            completionTimeSeconds,
             completionStatus,
             consentTimestamp: consentTs,
             responseRows,
+            restoreSecret: restoreSecretForSession(this.sessionId),
           });
         } catch (e) {
           if (process.env.NODE_ENV === "development") {
@@ -423,77 +271,7 @@ export class DataCollectionService {
     this.sessionId = null;
     this.startTime = null;
     this.assessmentTracker = new AssessmentTracker(this.assessmentVersion);
-    await this.initializeSession();
-  }
-
-  // RESEARCH-GRADE: Save structured research data
-  /** @returns false when Supabase insert failed (caller should queue offline sync). */
-  private async saveResearchData(researchData: ResearchAssessmentData): Promise<boolean> {
-    if (!isCloudResearchStorageEnabled()) {
-      if (process.env.NODE_ENV === "development") {
-        console.warn(
-          "[PCMS data-collection] Cloud storage not enabled by consent/environment, storing research data locally",
-        );
-      }
-      localStorage.setItem(`pcms-research-${this.sessionId}`, JSON.stringify(researchData));
-      return true;
-    }
-
-    try {
-      const client = getSupabaseClient();
-      if (!client) {
-        if (process.env.NODE_ENV === "development") {
-          console.warn(
-            "[PCMS data-collection] Cloud storage not enabled by consent/environment, storing research data locally",
-          );
-        }
-        localStorage.setItem(`pcms-research-${this.sessionId}`, JSON.stringify(researchData));
-        return false;
-      }
-
-      const { error } = await client.from("research_assessments").insert(researchData);
-
-      if (error) {
-        logSupabaseFailure("saveResearchData/insert", error);
-        localStorage.setItem(`pcms-research-${this.sessionId}`, JSON.stringify(researchData));
-        return false;
-      }
-      return true;
-    } catch (error) {
-      logSupabaseFailure("saveResearchData", error);
-      localStorage.setItem(`pcms-research-${this.sessionId}`, JSON.stringify(researchData));
-      return false;
-    }
-  }
-
-  async recordAbandonment() {
-    if (!this.sessionId) return;
-    if (!isCloudResearchStorageEnabled()) return;
-
-    const client = getSupabaseClient();
-    if (!client) {
-      if (process.env.NODE_ENV === "development") {
-        console.warn(
-          "[PCMS data-collection] Supabase not configured, skipping abandonment recording",
-        );
-      }
-      return;
-    }
-
-    try {
-      const { error } = await client
-        .from("sessions")
-        .update({
-          completion_status: "abandoned",
-        })
-        .eq("id", this.sessionId);
-
-      if (error) {
-        logSupabaseFailure("recordAbandonment/update", error);
-      }
-    } catch (err) {
-      logSupabaseFailure("recordAbandonment", err);
-    }
+    this.initializeSession();
   }
 
   /**
@@ -553,34 +331,6 @@ export class DataCollectionService {
       };
     }
     return validateAssessmentVersion(currentData);
-  }
-
-  // Handle page visibility changes for abandonment tracking
-  setupAbandonmentTracking() {
-    if (typeof window === "undefined") return;
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        // User is leaving the page
-        const consent = localStorage.getItem("pcms-consent-timestamp");
-        const hasProfile = localStorage.getItem("pcms-pipeline-result");
-
-        if (consent && !hasProfile) {
-          // User consented but didn't complete
-          this.recordAbandonment();
-        }
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    // Also handle page unload
-    window.addEventListener("beforeunload", handleVisibilityChange);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("beforeunload", handleVisibilityChange);
-    };
   }
 }
 
