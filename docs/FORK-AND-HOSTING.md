@@ -19,7 +19,7 @@ Not a GDPR certification. Not a medical device. Encryption in transit and at res
 
 1. Connect this GitHub repository to Vercel
 2. Add environment variables in the Vercel dashboard
-3. The deploy workflow runs on a tag that matches `v*.*.*` (`.github/workflows/deploy.yml`). A push to `main` does not run that workflow.
+3. The deploy workflow runs on a tag that matches `v*.*.*` (`.github/workflows/deploy.yml`). A push to `main` does not run that workflow, but a Vercel project that is connected to the repository publishes it on its own. To publish only on a tag, switch off the automatic production deployment in Vercel.
 
 ### Manual Deployment
 

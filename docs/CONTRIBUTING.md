@@ -1,4 +1,5 @@
 # Contributing to PCMS
+
 ## Perceptual & Cognitive Mapping System
 
 Thank you for your interest in contributing to the Perceptual & Cognitive Mapping System! This document provides guidelines and procedures for contributors.
@@ -48,13 +49,14 @@ We are committed to providing a welcoming and inclusive environment for all cont
 
 ### Prerequisites
 
-- Node.js 18+ 
+- Node.js 22+
 - Git
 - Basic knowledge of TypeScript and React
 
 ### Setup
 
 1. **Fork the repository**
+
    ```bash
    # Fork on GitHub, then clone your fork
    git clone https://github.com/your-username/perceptual-cognitive-mapping-system.git
@@ -62,17 +64,20 @@ We are committed to providing a welcoming and inclusive environment for all cont
    ```
 
 2. **Install dependencies**
+
    ```bash
    npm install
    ```
 
 3. **Set up environment**
+
    ```bash
    cp .env.example .env.local
    # Edit .env.local with your configuration
    ```
 
 4. **Start development server**
+
    ```bash
    npm run dev
    ```
@@ -211,13 +216,13 @@ src/
 4. Relative imports
 
 ```typescript
-import React from 'react';
-import { NextPage } from 'next';
-import { clsx } from 'clsx';
+import React from "react";
+import { NextPage } from "next";
+import { clsx } from "clsx";
 
-import { Button } from '@/components/ui/Button';
-import { monitoring } from '@/lib/monitoring';
-import './styles.css';
+import { Button } from "@/components/ui/Button";
+import { monitoring } from "@/lib/monitoring";
+import "./styles.css";
 ```
 
 ### Naming Conventions
@@ -237,17 +242,17 @@ import './styles.css';
 - Aim for high code coverage
 
 ```typescript
-import { describe, it, expect } from 'vitest';
-import { calculateProfile } from '@/lib/cognitive-profile';
+import { describe, it, expect } from "vitest";
+import { calculateProfile } from "@/lib/cognitive-profile";
 
-describe('calculateProfile', () => {
-  it('should calculate profile from responses', () => {
+describe("calculateProfile", () => {
+  it("should calculate profile from responses", () => {
     const responses = [
-      { questionId: 'F-001', response: 4, timestamp: new Date(), responseTimeMs: 1000 }
+      { questionId: "F-001", response: 4, timestamp: new Date(), responseTimeMs: 1000 },
     ];
-    
+
     const profile = calculateProfile(responses);
-    
+
     expect(profile.dimensions.focus).toBeGreaterThan(0);
     expect(profile.confidence).toBeBetween(0, 1);
   });
@@ -267,20 +272,20 @@ describe('calculateProfile', () => {
 - Include accessibility testing
 
 ```typescript
-import { test, expect } from '@playwright/test';
+import { test, expect } from "@playwright/test";
 
-test('complete questionnaire flow', async ({ page }) => {
-  await page.goto('/consent');
-  await page.getByRole('button', { name: 'I agree' }).click();
-  await page.goto('/questionnaire');
-  
+test("complete questionnaire flow", async ({ page }) => {
+  await page.goto("/consent");
+  await page.getByRole("button", { name: "I agree" }).click();
+  await page.goto("/questionnaire");
+
   // Complete questionnaire
   for (let i = 0; i < 15; i++) {
-    await page.getByRole('radio', { name: '4' }).click();
-    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole("radio", { name: "4" }).click();
+    await page.getByRole("button", { name: "Next" }).click();
   }
-  
-  await expect(page.getByText('Your cognitive profile')).toBeVisible();
+
+  await expect(page.getByText("Your cognitive profile")).toBeVisible();
 });
 ```
 
@@ -292,7 +297,7 @@ test('complete questionnaire flow', async ({ page }) => {
 - Document complex algorithms
 - Include usage examples
 
-```typescript
+````typescript
 /**
  * Calculates cognitive profile from questionnaire responses
  * @param responses - Array of question responses with timing data
@@ -306,7 +311,7 @@ test('complete questionnaire flow', async ({ page }) => {
 export function calculateProfile(responses: QuestionResponse[]): CognitiveProfile {
   // Implementation
 }
-```
+````
 
 ### README Updates
 
@@ -347,20 +352,24 @@ export function calculateProfile(responses: QuestionResponse[]): CognitiveProfil
 
 ```markdown
 ## Description
+
 Brief description of the change and why it's needed.
 
 ## Type of Change
+
 - [ ] Bug fix
 - [ ] New feature
 - [ ] Breaking change
 - [ ] Documentation update
 
 ## Testing
+
 - [ ] Unit tests pass
 - [ ] E2E tests pass
 - [ ] Manual testing completed
 
 ## Checklist
+
 - [ ] Code follows style guidelines
 - [ ] Self-review completed
 - [ ] Documentation updated
