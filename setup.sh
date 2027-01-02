@@ -61,8 +61,8 @@ check_nodejs() {
         brew install node
     else
         NODE_VERSION=$(node --version | cut -d'v' -f2 | cut -d'.' -f1)
-        if [[ $NODE_VERSION -lt 18 ]]; then
-            print_warning "Node.js version $NODE_VERSION detected. Updating to v18+..."
+        if [[ $NODE_VERSION -lt 22 ]]; then
+            print_warning "Node.js version $NODE_VERSION detected. Updating to v22+..."
             brew upgrade node
         else
             print_success "Node.js $(node --version) is installed"

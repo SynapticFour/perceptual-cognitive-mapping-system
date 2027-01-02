@@ -1,4 +1,5 @@
 # Local Setup Guide
+
 ## Perceptual & Cognitive Mapping System
 
 ### One-Command Setup (Recommended)
@@ -10,6 +11,7 @@ For macOS users (including MacBook Air M4), simply run:
 ```
 
 This script will automatically:
+
 - Check system requirements (macOS, Homebrew, Node.js)
 - Install missing dependencies
 - Set up the project environment
@@ -22,29 +24,33 @@ If you prefer manual setup or are not using macOS:
 
 #### Prerequisites
 
-- **Node.js 18+** - Download from [nodejs.org](https://nodejs.org) or install via Homebrew
+- **Node.js 22+** - Download from [nodejs.org](https://nodejs.org) or install via Homebrew
 - **npm** - Comes with Node.js
 - **Git** - For cloning the repository (if needed)
 
 #### Installation Steps
 
 1. **Clone the repository** (if you haven't already):
+
    ```bash
    git clone <repository-url>
    cd perceptual-cognitive-mapping-system
    ```
 
 2. **Install dependencies**:
+
    ```bash
    npm install
    ```
 
 3. **Set up environment variables**:
+
    ```bash
    cp .env.example .env.local
    ```
-   
+
    Then edit `.env.local` with your configuration (optional for testing):
+
    ```bash
    # For local-only runs, Supabase vars can be placeholders
    NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
@@ -58,6 +64,7 @@ If you prefer manual setup or are not using macOS:
    ```
 
 4. **Build the project**:
+
    ```bash
    npm run build
    ```
@@ -76,6 +83,7 @@ npm run dev
 ```
 
 The system will be available at (English default; German uses `/de/...`):
+
 - **Landing**: http://localhost:3000/
 - **Consent**: http://localhost:3000/consent
 - **Assessment**: http://localhost:3000/questionnaire
@@ -126,6 +134,7 @@ For full functionality including research data collection:
 5. **Update Environment**:
    - Edit `.env.local`
    - Add your Supabase URL and anon key:
+
    ```bash
    NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
@@ -141,18 +150,21 @@ For full functionality including research data collection:
 #### Common Issues
 
 **"Command not found: node"**
+
 ```bash
 # Install Node.js via Homebrew
 brew install node
 ```
 
 **"Permission denied" running setup script**
+
 ```bash
 chmod +x setup.sh
 ./setup.sh
 ```
 
 **Port 3000 already in use**
+
 ```bash
 # Kill process using port 3000
 lsof -ti:3000 | xargs kill -9
@@ -161,6 +173,7 @@ PORT=3001 npm run dev
 ```
 
 **Dependencies not installing**
+
 ```bash
 # Clear npm cache
 npm cache clean --force
@@ -173,6 +186,7 @@ npm install
 #### macOS Specific Issues
 
 **Apple Silicon (M1/M2/M4) Node.js Issues**
+
 ```bash
 # Ensure you're using ARM64 version of Node
 arch -arm64 node --version
@@ -182,6 +196,7 @@ brew install node
 ```
 
 **Homebrew not in PATH**
+
 ```bash
 # Add Homebrew to PATH (ARM64 Macs)
 echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zshrc
@@ -313,6 +328,7 @@ npm run clean  # if available
 #### Support
 
 For issues with:
+
 - **Setup**: Check this guide first
 - **Supabase**: Consult Supabase documentation
 - **Node.js**: Check Node.js documentation

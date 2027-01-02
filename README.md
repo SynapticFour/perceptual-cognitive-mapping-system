@@ -11,7 +11,7 @@ It is a questionnaire for self-reflection. The model comes from the open researc
 
 ## What it does
 
-- A public questionnaire is published at [https://map.synapticfour.com](https://map.synapticfour.com). The deploy workflow runs on a release tag and calls `vercel deploy --prod`. That is how the public site is updated. See [docs/STATUS.md](docs/STATUS.md).
+- A public questionnaire is published at [https://map.synapticfour.com](https://map.synapticfour.com). Vercel publishes every push to `main` there. The deploy workflow for a release tag publishes too. See [docs/STATUS.md](docs/STATUS.md).
 - Ten scales, with the letters F, P, S, E, R, C, T, I, A, and V (`src/model/cognitive-dimensions.ts`). A scale here is a continuous axis, not a diagnosis.
 - A session asks at most 15 core questions and 10 refinement questions. The hard cap is 30 (`ENGINE_HARD_CAP_TOTAL_QUESTIONS` in `src/adaptive/questionnaire-engine.ts`).
 - The English copy says about 10–15 minutes and no registration (`messages/en.json`). The duration was not timed (PCMS-USE-001).
@@ -31,7 +31,7 @@ The full boundary is [docs/SCOPE.md](docs/SCOPE.md). The design argument is [doc
 
 ## Quick start
 
-Prerequisites: Node.js 18 or newer, and npm. `./setup.sh` is the macOS path. It stops on any other operating system. Supabase is required only when a person chooses to save answers for themselves.
+Prerequisites: Node.js 22 or newer, and npm. `./setup.sh` is the macOS path. It stops on any other operating system. Supabase is required only when a person chooses to save answers for themselves.
 
 ```bash
 npm install

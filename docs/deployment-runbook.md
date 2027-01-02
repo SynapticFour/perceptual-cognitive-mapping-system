@@ -18,6 +18,10 @@ Reference: [`docs/DEPLOYMENT.md`](./DEPLOYMENT.md) (env vars), [`docs/DEPLOYMENT
 
 ---
 
+## Every push to `main` is live
+
+The Vercel project is connected to this repository and publishes each push to `main` at <https://map.synapticfour.com>, without waiting for CI. A merged pull request is a deployment. If it needs a migration, run that first (section "Supabase migrations").
+
 ## Release deploy (tag)
 
 1. Ensure **`main` CI is green** (`.github/workflows/ci.yml`).

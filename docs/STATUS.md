@@ -4,7 +4,7 @@ No public maturity stage is recorded for this repository in the claims registry.
 
 ## What is deployed
 
-A public questionnaire is published at [https://map.synapticfour.com](https://map.synapticfour.com). The deploy workflow (`.github/workflows/deploy.yml`) runs on a tag matching `v*.*.*` and calls `vercel deploy --prod`. That flag is the host's name for the public target. It is not a validation result.
+A public questionnaire is published at [https://map.synapticfour.com](https://map.synapticfour.com). Vercel publishes every push to `main` there. The deploy workflow (`.github/workflows/deploy.yml`) runs on a tag matching `v*.*.*` and calls `vercel deploy --prod`. That flag is the host's name for the public target. It is not a validation result.
 
 ## Validation tier
 

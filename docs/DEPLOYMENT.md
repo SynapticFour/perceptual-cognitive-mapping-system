@@ -1,4 +1,5 @@
 # Deployment Guide
+
 ## Perceptual & Cognitive Mapping System
 
 > **Phase 2 production path (SynapticFour SaaS):** Vercel + Supabase only. See **[deployment-runbook.md](./deployment-runbook.md)** for tag deploy, rollback, and manual Supabase migrations. No Docker/Compose release in this repo.
@@ -9,7 +10,7 @@ This guide covers environment configuration and legacy self-host templates. **Re
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22+
 - Supabase account (for production data collection)
 - Domain name (optional)
 - SSL certificate (for production)
@@ -46,6 +47,7 @@ This is mirrored into client bundles via `next.config.ts`, so cloud detection on
 #### Environment-Specific Settings
 
 **Development:**
+
 ```bash
 NODE_ENV=development
 LOG_LEVEL=debug
@@ -53,6 +55,7 @@ NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321
 ```
 
 **Staging:**
+
 ```bash
 NODE_ENV=production
 LOG_LEVEL=info
@@ -61,6 +64,7 @@ MONITORING_ENABLED=true
 ```
 
 **Production:**
+
 ```bash
 NODE_ENV=production
 LOG_LEVEL=warn
@@ -70,10 +74,12 @@ SECURITY_HEADERS_ENABLED=true
 ```
 
 **Field pilot (French / Kiswahili):**
+
 ```bash
 NEXT_PUBLIC_PCMS_QUESTION_SOURCE=cultural_adaptive_v1
 NEXT_PUBLIC_LOCALE_REVIEW_WARNINGS=true
 ```
+
 See [FIELD_PILOT_FR_SW.md](./FIELD_PILOT_FR_SW.md) for URLs, facilitator briefing, and native-review sign-off.
 
 ### Vercel Deployment (Recommended)
@@ -165,7 +171,7 @@ Expected:
 
 ```dockerfile
 # Multi-stage build
-FROM node:18-alpine AS base
+FROM node:22-alpine AS base
 
 # Install dependencies
 FROM base AS deps
@@ -208,7 +214,7 @@ CMD ["npm", "start"]
 #### 2. Docker Compose
 
 ```yaml
-version: '3.8'
+version: "3.8"
 
 services:
   pcms-app:
@@ -281,7 +287,7 @@ http {
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $scheme;
-            
+
             # Rate limiting
             limit_req zone=api burst=20 nodelay;
         }
@@ -314,7 +320,7 @@ docker-compose up -d
 sudo apt update && sudo apt upgrade -y
 
 # Install Node.js
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 # Install PM2
@@ -351,21 +357,23 @@ Create `ecosystem.config.js`:
 
 ```javascript
 module.exports = {
-  apps: [{
-    name: 'pcms',
-    script: 'npm',
-    args: 'start',
-    instances: 'max',
-    exec_mode: 'cluster',
-    env: {
-      NODE_ENV: 'production',
-      PORT: 3000
+  apps: [
+    {
+      name: "pcms",
+      script: "npm",
+      args: "start",
+      instances: "max",
+      exec_mode: "cluster",
+      env: {
+        NODE_ENV: "production",
+        PORT: 3000,
+      },
+      error_file: "./logs/err.log",
+      out_file: "./logs/out.log",
+      log_file: "./logs/combined.log",
+      time: true,
     },
-    error_file: './logs/err.log',
-    out_file: './logs/out.log',
-    log_file: './logs/combined.log',
-    time: true
-  }]
+  ],
 };
 ```
 
@@ -407,23 +415,24 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/(.*)',
+        source: "/(.*)",
         headers: [
           {
-            key: 'X-Frame-Options',
-            value: 'DENY',
+            key: "X-Frame-Options",
+            value: "DENY",
           },
           {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
+            key: "X-Content-Type-Options",
+            value: "nosniff",
           },
           {
-            key: 'Referrer-Policy',
-            value: 'origin-when-cross-origin',
+            key: "Referrer-Policy",
+            value: "origin-when-cross-origin",
           },
           {
-            key: 'Content-Security-Policy',
-            value: "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://*.supabase.co;",
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://*.supabase.co;",
           },
         ],
       },
@@ -438,10 +447,10 @@ Apply to API routes:
 
 ```typescript
 // middleware.ts
-import { createRateLimitMiddleware } from '@/lib/rate-limiter';
+import { createRateLimitMiddleware } from "@/lib/rate-limiter";
 
 export function middleware(request: Request) {
-  if (request.nextUrl.pathname.startsWith('/api/')) {
+  if (request.nextUrl.pathname.startsWith("/api/")) {
     const rateLimit = createRateLimitMiddleware(publicApiLimiter);
     return rateLimit(request);
   }
@@ -519,7 +528,7 @@ npm run analyze
 export async function GET() {
   return NextResponse.json(data, {
     headers: {
-      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
     },
   });
 }
@@ -573,16 +582,18 @@ psql -h db.supabase.co -U postgres -d postgres < backup.sql
 #### Common Issues
 
 **Build Failures:**
+
 ```bash
 # Clear cache
 rm -rf .next
 npm run build
 
 # Check Node version
-node --version  # Should be 18+
+node --version  # Should be 22 or newer
 ```
 
 **Database Connection:**
+
 ```bash
 # Test connection
 curl -I https://your-project.supabase.co/rest/v1/
@@ -593,6 +604,7 @@ echo $SUPABASE_ANON_KEY
 ```
 
 **Performance Issues:**
+
 ```bash
 # Check PM2 status
 pm2 status
@@ -622,16 +634,19 @@ curl http://localhost:3000/api/test/health
 #### Regular Tasks
 
 **Weekly:**
+
 - Check application logs
 - Monitor performance metrics
 - Review security updates
 
 **Monthly:**
+
 - Update dependencies
 - Review backup status
 - Check SSL certificates
 
 **Quarterly:**
+
 - Security audit
 - Performance review
 - Capacity planning
