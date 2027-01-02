@@ -71,14 +71,16 @@ supabase db push
 
 Migration files (source of truth):
 
-| File                                            | Purpose                |
-| ----------------------------------------------- | ---------------------- |
-| `20260401090000_base_pcms_schema.sql`           | Core PCMS tables       |
-| `20260413120000_ethics_gdpr.sql`                | GDPR / consent tables  |
-| `20260414200000_ethics_audit_events.sql`        | Ethics audit trail     |
-| `20260502120000_atlas_tables_rls.sql`           | ATLAS tables + RLS     |
-| `20260505163000_research_storage_hardening.sql` | Research storage       |
-| `20260505164000_advisor_security_fixes.sql`     | Security advisor fixes |
+| File                                                | Purpose                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------ |
+| `20260401090000_base_pcms_schema.sql`               | Core PCMS tables                                             |
+| `20260413120000_ethics_gdpr.sql`                    | GDPR / consent tables                                        |
+| `20260414200000_ethics_audit_events.sql`            | Ethics audit trail                                           |
+| `20260502120000_atlas_tables_rls.sql`               | ATLAS tables + RLS                                           |
+| `20260505163000_research_storage_hardening.sql`     | Research storage                                             |
+| `20260505164000_advisor_security_fixes.sql`         | Security advisor fixes                                       |
+| `20261114220000_restore_secret_close_anon_read.sql` | Restore secret, no public read                               |
+| `20270102150000_server_side_session_save.sql`       | No public write; needs `SUPABASE_SERVICE_ROLE_KEY` in Vercel |
 
 **Order:** always migrate **before** Vercel deploy when SQL changes ship in the tag.
 

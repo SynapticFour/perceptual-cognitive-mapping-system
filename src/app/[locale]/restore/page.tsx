@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
-import { RESTORE_SECRET_STORAGE_KEY } from "@/lib/restore-secret";
+import {
+  RESTORE_BOUND_STORAGE_KEY,
+  RESTORE_OWNER_STORAGE_KEY,
+  RESTORE_SECRET_STORAGE_KEY,
+} from "@/lib/restore-secret";
 
 function secretFromInput(raw: string): string {
   const trimmed = raw.trim();
@@ -68,7 +72,11 @@ export default function RestorePage() {
           timestamp: row.created_at ?? new Date().toISOString(),
         }));
         localStorage.setItem("pcms-question-history", JSON.stringify(history));
-        if (data.session?.id) localStorage.setItem("pcms-session-id", data.session.id);
+        if (data.session?.id) {
+          localStorage.setItem("pcms-session-id", data.session.id);
+          localStorage.setItem(RESTORE_BOUND_STORAGE_KEY, data.session.id);
+          localStorage.setItem(RESTORE_OWNER_STORAGE_KEY, data.session.id);
+        }
         if (data.session?.consent_timestamp) {
           localStorage.setItem("pcms-consent-timestamp", data.session.consent_timestamp);
         }
